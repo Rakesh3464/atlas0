@@ -22,6 +22,7 @@
 #include <linux/clk-provider.h>
 #include <linux/console.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-heap.h>
 #include <linux/ion_exynos.h>
 #include <linux/sched/types.h>
 #include <linux/highmem.h>
@@ -3876,6 +3877,25 @@ static void decon_release_windows(struct decon_win *win)
 		framebuffer_release(win->fbinfo);
 }
 
+static struct dma_buf *decon_alloc_fb_dmabuf(size_t size)
+{
+#if IS_ENABLED(CONFIG_DMABUF_HEAPS)
+	struct dma_heap *heap;
+	struct dma_buf *buf;
+
+	heap = dma_heap_find("system-uncached");
+	if (!heap)
+		heap = dma_heap_find("system");
+	if (heap) {
+		buf = dma_heap_buffer_alloc(heap, size, 0, 0);
+		dma_heap_put(heap);
+		if (!IS_ERR_OR_NULL(buf))
+			return buf;
+	}
+#endif
+	return ion_alloc_dmabuf("ion_system_heap", size, 0);
+}
+
 static int decon_fb_alloc_memory(struct decon_device *decon, struct decon_win *win)
 {
 	struct exynos_panel_info *lcd_info = decon->lcd_info;
@@ -3909,7 +3929,7 @@ static int decon_fb_alloc_memory(struct decon_device *decon, struct decon_win *w
 	size = PAGE_ALIGN(size);
 
 	dev_info(decon->dev, "want %u bytes for window[%d]\n", size, win->idx);
-	buf = ion_alloc_dmabuf("ion_system_heap", (size_t)size, 0);
+	buf = decon_alloc_fb_dmabuf((size_t)size);
 	if (IS_ERR(buf)) {
 		dev_err(decon->dev, "ion_share_dma_buf() failed\n");
 		goto err_share_dma_buf;
@@ -3991,7 +4011,7 @@ static int decon_fb_test_alloc_memory(struct decon_device *decon, u32 size)
 
 	dev_info(decon->dev, "want %u bytes for window[%d]\n", size, win->idx);
 
-	buf = ion_alloc_dmabuf("ion_system_heap", (size_t)size, 0);
+	buf = decon_alloc_fb_dmabuf((size_t)size);
 	if (IS_ERR(buf)) {
 		dev_err(decon->dev, "ion_share_dma_buf() failed\n");
 		goto err_share_dma_buf;
