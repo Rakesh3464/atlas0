@@ -21,6 +21,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
+          # Boot-only test: omit unavailable optional KernelSU integration.
+          if [ ! -f drivers/kernelsu/Kconfig ]; then
+            sed -i '/source "drivers\/kernelsu\/Kconfig"/d' drivers/Kconfig
+            sed -i '/obj-.*CONFIG_KSU.*kernelsu\//d' drivers/Makefile
+          fi
           args=(O=out ARCH=arm64 CC=clang-21 LD=ld.lld-21 AR=llvm-ar-21 NM=llvm-nm-21 OBJCOPY=llvm-objcopy-21 OBJDUMP=llvm-objdump-21 STRIP=llvm-strip-21 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-)
           make "${args[@]}" exynos850-a21snsxx_defconfig 2>&1 | tee out/configure.log
           make "${args[@]}" -j"$(nproc)" 2>&1 | tee out/build.log
