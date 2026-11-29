@@ -1,0 +1,37 @@
+name: A21s UI9 DMA-BUF Test
+on:
+  workflow_dispatch:
+  push:
+    branches: [a21s-ui9-dmabuf-test]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi device-tree-compiler curl
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          sudo bash /tmp/llvm.sh 21
+          sudo apt-get install -y llvm-21 lld-21
+          clang-21 --version
+      - name: Configure and compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          args=(O=out ARCH=arm64 CC=clang-21 LD=ld.lld-21 AR=llvm-ar-21 NM=llvm-nm-21 OBJCOPY=llvm-objcopy-21 OBJDUMP=llvm-objdump-21 STRIP=llvm-strip-21 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-)
+          make "${args[@]}" exynos850-a21snsxx_defconfig 2>&1 | tee out/configure.log
+          make "${args[@]}" -j"$(nproc)" 2>&1 | tee out/build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: A21s-UI9-DMABUF-Test
+          path: |
+            out/*.log
+            out/.config
+            out/Module.symvers
+            out/arch/arm64/boot/Image*
+            out/arch/arm64/boot/dts/**/*.dtb
+          include-hidden-files: true
